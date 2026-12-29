@@ -35,18 +35,22 @@ flowchart LR
 
 This standalone bench uses a [snapshot of the register target](https://github.com/CircuitSage25/AXI4-Lite-Controller/blob/4390ce9d574c5a651b21f4dd31c03ef9d54428d2/rtl/design.v). Each transfer uses one 32-bit word and an 8-bit byte address. Only offsets `00`, `04`, `08` and `0C` are mapped. Other addresses return `SLVERR` and leave the bank unchanged.
 
-The scoreboard builds a 32-bit byte mask from `WSTRB`. It checks both the pre-write and post-write values and drains B and R separately. Five assertions cover stable payloads after a stall. The coverage counters cross three write arrival orders, 16 strobe masks and two response delay patterns. Separate resets cancel an address, a data beat and a pair of pending responses. The negative run flips the bottom read bit.
+The scoreboard builds a 32-bit byte mask from `WSTRB`. It checks both the pre-write and post-write values and drains B and R separately. Five assertions cover stable payloads after a stall. The coverage counters cross three write arrival orders, 16 strobe masks and two response delay patterns. Separate resets cancel an address, a data beat and a pair of pending responses. One negative test flips the bottom read bit.
 
-The sustained backpressure in this sweep targets the B and R channels. The driver waits for request capacity, so the three request-side stability properties are safeguards and may pass vacuously.
+A directed case holds all three request channels valid for four blocked rising edges while the previous responses occupy both slots. The second read returns `11223344`. The next write enables byte lanes 0 and 2, producing `11BB33DD` on final readback. The test fails if any request channel skips the stall. A separate `+UNSTABLE` run changes WDATA during the stall and must trigger the W-channel stability assertion.
+
+The stalled-cycle total counts clock edges with a blocked B or R response once, even when both are blocked. The AW, W and AR counters count each blocked request separately.
 
 ## Verification results
 
 ```text
-PASS AXI | 642 writes | 1284 reads | 252 invalid addresses | 96/96 bins | 1475 stalled cycles
+STALL AW=4 W=4 AR=4 | masked readback=11BB33DD
+PASS AXI | 644 writes | 1287 reads | 252 invalid addresses | 96/96 bins | 1478 stalled cycles
 DETECTED AXI read mismatch
+DETECTED W stall violation
 ```
 
-The recorded run used Verilator 5.054 and Yosys 0.52. The [runner](scripts/verify.py) requires a passing clean run and the intended failure in a separate fault run. The [synthesis script](scripts/synth.py) runs Yosys on the RTL alone. Generic cell counts depend on the Yosys version.
+The recorded run used Verilator 5.054 and Yosys 0.52. The [runner](scripts/verify.py) requires a passing clean run and the intended failures in two separate fault runs. The [synthesis script](scripts/synth.py) runs Yosys on the RTL alone. Generic cell counts depend on the Yosys version.
 
 ## Reproduce the run
 
@@ -73,7 +77,7 @@ To regenerate the annotated reference, install Matplotlib in a Python environmen
 
 ## Limits and next experiment
 
-The register map, commit latency, single outstanding response per direction and old-data read policy belong to this target. This is a directed regression. Extend it with a queue of pending requests and assertion coverage for master-side stalls.
+The register map, commit latency, single outstanding response per direction and old-data read policy belong to this target. This is a directed regression. Extend it with randomized, independent ready patterns and a configurable response latency.
 
 ## Interview questions
 

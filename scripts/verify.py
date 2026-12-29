@@ -11,7 +11,7 @@ def run(name, *args):
     return job.returncode, job.stdout
 
 def results(log):
-    return [line for line in log.splitlines() if line.startswith(("PASS ", "ACTIVITY "))]
+    return [line for line in log.splitlines() if line.startswith(("PASS ", "STALL "))]
 
 trace = out / "trace.vcd"
 trace.unlink(missing_ok=True)
@@ -23,6 +23,9 @@ rc, fault = run("fault","build/obj/Vtop","+FAULT")
 assert "AXI read mismatch" in fault and not any(line.startswith("PASS ") for line in results(fault)), fault
 assert rc != 0, fault
 rows.append("DETECTED AXI read mismatch")
+rc, stall = run("unstable","build/obj/Vtop","+UNSTABLE")
+assert rc != 0 and "W stall violation" in stall and "PASS AXI" not in stall, stall
+rows.append("DETECTED W stall violation")
 report = "\n".join(rows)+"\n"
 (out / "summary.txt").write_text(report)
 print(report,end="")

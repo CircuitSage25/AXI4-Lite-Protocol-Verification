@@ -22,13 +22,19 @@ module top;
     assert property (@(posedge aclk) disable iff (!aresetn)
         awvalid && !awready |=> awvalid && $stable({awaddr,awprot}));
     assert property (@(posedge aclk) disable iff (!aresetn)
-        wvalid && !wready |=> wvalid && $stable({wdata,wstrb}));
+        wvalid && !wready |=> wvalid && $stable({wdata,wstrb})) else $fatal(1,"W stall violation");
     assert property (@(posedge aclk) disable iff (!aresetn)
         arvalid && !arready |=> arvalid && $stable({araddr,arprot}));
 
     bit [31:0] model [4];
     bit covered [3][16][2];
     int writes, reads, bins_hit, errors, stalls;
+    int aw_blocked, w_blocked, ar_blocked;
+    always @(posedge aclk) if (aresetn) begin
+        if (awvalid && !awready) aw_blocked++;
+        if (wvalid && !wready) w_blocked++;
+        if (arvalid && !arready) ar_blocked++;
+    end
     task automatic tick;
         @(posedge aclk);
         if (aresetn && ((bvalid && !bready) || (rvalid && !rready))) stalls++;
@@ -95,9 +101,50 @@ module top;
         rready = 1; tick(); rready = 0; reads++;
     endtask
 
+    // Keep three new requests asserted while both response slots are busy.
+    // First store 11223344, then replace bytes 0 and 2 with DD and BB.
+    task automatic blocked_requests;
+        clear_bus();
+        awaddr = 4; wdata = 32'h11223344; wstrb = 15;
+        awvalid = 1; wvalid = 1;
+        assert (awready && wready) else $fatal(1,"first write not accepted");
+        tick();
+        awvalid = 0; wvalid = 0;
+        araddr = 4; arvalid = 1;
+        assert (arready) else $fatal(1,"first read not accepted");
+        tick();
+        // Keep ARVALID high for a second read of the same location.
+        awvalid = 1; wvalid = 1; wdata = 32'haabbccdd; wstrb = 5;
+        repeat (3) begin
+            check_read(0,0);
+            if (!bvalid || bresp!=0 || awready || wready || arready)
+                $fatal(1,"premature request acceptance");
+            tick();
+            if ($test$plusargs("UNSTABLE")) wdata = ~wdata;
+        end
+        // Release responses while leaving the new requests unchanged.
+        bready = 1; rready = 1;
+        tick(); writes++; reads++;
+        bready = 0; rready = 0;
+        assert (awready && wready && arready && !bvalid && !rvalid)
+            else $fatal(1,"request slots did not reopen");
+        tick();
+        awvalid = 0; wvalid = 0; arvalid = 0;
+        check_read(32'h11223344,0);
+        rready = 1;
+        tick(); reads++; rready = 0;
+        if (!bvalid || bresp!=0 || !arready || rvalid) $fatal(1,"second write lost");
+        bready = 1; arvalid = 1;
+        tick(); writes++; bready = 0; arvalid = 0;
+        check_read(32'h11bb33dd,0);
+        rready = 1;
+        tick(); reads++; rready = 0;
+        if (bvalid || rvalid) $fatal(1,"extra response after drain");
+    endtask
+
     initial begin
         fault = $test$plusargs("FAULT");
-        if (!fault) begin $dumpfile("build/trace.vcd"); $dumpvars(0,top); end
+        if (!fault && !$test$plusargs("UNSTABLE")) begin $dumpfile("build/trace.vcd"); $dumpvars(0,top); end
         @(negedge aclk);
         clear_bus();
         transfer(0,32'h1234abcd,15,1,2);
@@ -118,8 +165,12 @@ module top;
             if (addr>12 || addr%4!=0) transfer(8'(addr),32'hdeadbeef,15,addr%3,1);
         // Null writes check that invalid addresses did not alias live registers.
         for (int addr=0;addr<16;addr+=4) transfer(8'(addr),0,0,0,0);
+        blocked_requests();
+        if (aw_blocked!=4 || w_blocked!=4 || ar_blocked!=4)
+            $fatal(1,"missing request stalls");
+        $display("STALL AW=%0d W=%0d AR=%0d | masked readback=11BB33DD",aw_blocked,w_blocked,ar_blocked);
         foreach (covered[i,j,k]) if (covered[i][j][k]) bins_hit++;
-        if (bins_hit!=96 || errors!=252 || writes!=642 || reads!=1284) $fatal(1,"incomplete sweep");
+        if (bins_hit!=96 || errors!=252 || writes!=644 || reads!=1287) $fatal(1,"incomplete sweep");
         $display("PASS AXI | %0d writes | %0d reads | %0d invalid addresses | %0d/96 bins | %0d stalled cycles",writes,reads,errors,bins_hit,stalls);
         $finish;
     end

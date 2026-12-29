@@ -1,2 +1,4 @@
-PASS AXI | 642 writes | 1284 reads | 252 invalid addresses | 96/96 bins | 1475 stalled cycles
+STALL AW=4 W=4 AR=4 | masked readback=11BB33DD
+PASS AXI | 644 writes | 1287 reads | 252 invalid addresses | 96/96 bins | 1478 stalled cycles
 DETECTED AXI read mismatch
+DETECTED W stall violation
