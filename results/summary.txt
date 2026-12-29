@@ -1,0 +1,2 @@
+PASS AXI | 642 writes | 1284 reads | 252 invalid addresses | 96/96 bins | 1475 stalled cycles
+DETECTED AXI read mismatch

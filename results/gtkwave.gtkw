@@ -1,0 +1,41 @@
+[size] 1490 587
+[pos] 20 20
+*-14.82304411 118000 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
+[timestart] 0
+[sst_width] 1
+[signals_width] 316
+[sst_expanded] 0
+@200
+-Stimulus
+@28
+top.aclk
+@28
+top.aresetn
+@28
+top.awvalid
+@28
+top.awready
+@28
+top.wvalid
+@28
+top.wready
+@22
+top.wdata[31:0]
+@22
+top.wstrb[3:0]
+@28
+top.arvalid
+@28
+top.arready
+@200
+-Responses
+@28
+top.bvalid
+@28
+top.bready
+@28
+top.rvalid
+@28
+top.rready
+@22
+top.rdata[31:0]

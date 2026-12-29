@@ -1,0 +1,2 @@
+SystemVerilog checks for AXI4-Lite handshakes, backpressure, independent channels, and read/write responses.
+axi4-lite amba systemverilog protocol-verification assertions backpressure verilator rtl-design
